@@ -1,12 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 
-// La dirección y la clave pública (anon) de TU proyecto de Supabase.
-// Se configuran como variables de entorno (archivo .env.local en tu compu y en Vercel):
-//   NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-//   NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
-// Nunca pongas aquí la "service_role key": esa sí es secreta.
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+// Proyecto de Supabase de Darío. La "publishable key" es pública por diseño
+// (es la que usa el navegador), por eso puede ir en el código.
+// Si algún día cambias de proyecto, puedes sobrescribirlas con las variables
+// NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY (.env.local o Vercel).
+// Nunca pongas aquí la "secret key" (sb_secret_...): esa sí es secreta.
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://gtznnsvsoaxlitdcwjhp.supabase.co";
+const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_Kr1KRMVX45-7RlwX_8dYwg_E53ARj76";
 
 export const supabaseConfigured = Boolean(url && key);
 

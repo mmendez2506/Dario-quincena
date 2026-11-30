@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, supabaseConfigured } from "./supabase";
-import { getPayPeriod, containsDate } from "./period";
+import { getPayPeriod, containsDate, parseIso } from "./period";
 import { localDateOf, occurredAtFor } from "./format";
 import { DEFAULT_SETTINGS, type Category, type Movement, type MovementInput, type NewCategoryInput, type Period, type Settings } from "./types";
 
@@ -33,6 +33,13 @@ function toSettings(row: Row | null): Settings {
     payDay1: Number(row.pay_day_1 ?? DEFAULT_SETTINGS.payDay1),
     payDay2: Number(row.pay_day_2 ?? DEFAULT_SETTINGS.payDay2),
   };
+}
+
+/** Rango [desde, hasta) en hora local para filtrar movimientos de una quincena. */
+function dateRange(p: Period) {
+  const from = parseIso(p.startsOn); from.setHours(0, 0, 0, 0);
+  const to = parseIso(p.endsOn); to.setHours(0, 0, 0, 0); to.setDate(to.getDate() + 1);
+  return { from: from.toISOString(), to: to.toISOString() };
 }
 
 export const isSavingCategory = (c: Pick<Category, "kind" | "name">) => c.kind === "saving" || c.name.toLowerCase().includes("ahorro");
@@ -72,8 +79,10 @@ export function useQuincena() {
     return data ?? [];
   }, []);
 
-  const loadMovements = useCallback(async (pid: string) => {
-    const { data, error } = await supabase.from("movements").select(MOVEMENT_COLUMNS).eq("period_id", pid).order("occurred_at", { ascending: false });
+  /** Movimientos de una quincena por FECHA (no por period_id), así nunca se "pierden" si hay quincenas traslapadas. */
+  const loadMovements = useCallback(async (p: Period) => {
+    const { from, to } = dateRange(p);
+    const { data, error } = await supabase.from("movements").select(MOVEMENT_COLUMNS).gte("occurred_at", from).lt("occurred_at", to).order("occurred_at", { ascending: false });
     if (error) fail(`No se pudieron leer los movimientos: ${error.message}`);
     setMovements((data ?? []).map(toMovement));
   }, []);
@@ -108,7 +117,7 @@ export function useQuincena() {
       }
       if (!current) fail("No se encontró la quincena actual.");
       setPeriodId(current!.id);
-      await Promise.all([loadCategories(), loadMovements(current!.id)]);
+      await Promise.all([loadCategories(), loadMovements(current!)]);
       setStatus("ready");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : String(error));
@@ -124,17 +133,25 @@ export function useQuincena() {
 
   const refreshAfterMovement = useCallback(async () => {
     if (!periodId) return;
-    await loadMovements(periodId);
-  }, [periodId, loadMovements]);
+    const current = periods.find((p) => p.id === periodId);
+    if (current) await loadMovements(current);
+  }, [periodId, periods, loadMovements]);
 
   /** Devuelve null si salió bien, o el mensaje de error. */
   type Result = Promise<string | null>;
 
   const selectPeriod = useCallback(async (id: string): Result => {
-    try { await loadMovements(id); setPeriodId(id); return null; } catch (e) { return (e as Error).message; }
-  }, [loadMovements]);
+    const target = periods.find((p) => p.id === id);
+    if (!target) return "No se encontró esa quincena.";
+    try { await loadMovements(target); setPeriodId(id); return null; } catch (e) { return (e as Error).message; }
+  }, [periods, loadMovements]);
 
-  const periodForDate = useCallback((date: string) => periods.find((p) => containsDate(p.startsOn, p.endsOn, date))?.id ?? periodId, [periods, periodId]);
+  /** Quincena para una fecha: primero la que estás viendo; si la fecha no cae ahí, otra que la contenga. */
+  const periodForDate = useCallback((date: string) => {
+    const current = periods.find((p) => p.id === periodId);
+    if (current && containsDate(current.startsOn, current.endsOn, date)) return current.id;
+    return periods.find((p) => containsDate(p.startsOn, p.endsOn, date))?.id ?? periodId;
+  }, [periods, periodId]);
 
   const addMovement = useCallback(async (input: MovementInput): Result => {
     const { error } = await supabase.from("movements").insert({
@@ -228,9 +245,12 @@ export function useQuincena() {
 
   /** Total gastado por categoría en otra quincena (para comparar en Resumen). */
   const periodTotals = useCallback(async (pid: string) => {
-    const { data } = await supabase.from("movements").select("amount,category_id").eq("period_id", pid);
+    const target = periods.find((p) => p.id === pid);
+    if (!target) return {};
+    const { from, to } = dateRange(target);
+    const { data } = await supabase.from("movements").select("amount,category_id").gte("occurred_at", from).lt("occurred_at", to);
     return (data ?? []).reduce<Record<string, number>>((acc, r: Row) => { acc[String(r.category_id)] = (acc[String(r.category_id)] || 0) + Number(r.amount); return acc; }, {});
-  }, []);
+  }, [periods]);
 
   return {
     status, errorMessage, retry: init,

@@ -63,7 +63,7 @@ app/globals.css         estilos (primero celular, luego computadora)
 components/             Inicio, Movimientos, Presupuesto, Ajustes…
 lib/useQuincena.ts      todo lo que lee y escribe en Supabase
 lib/period.ts           cálculo de quincenas según los días de pago
-public/portada.jpg      la imagen de portada del Inicio
+public/portada-perrito.jpg  la imagen de portada del Inicio
 supabase/instalar.sql   crea la base vacía
 ```
 

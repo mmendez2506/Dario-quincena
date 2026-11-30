@@ -243,7 +243,7 @@ input[type="color"] { width: 100%; height: 48px; border: 1.5px solid var(--line-
 /* ---------- Inicio ---------- */
 /* Portada tipo widget: tira baja arriba en celular, tarjeta pequeña en la columna derecha en computadora */
 .cover { position: relative; margin: 0; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); background: #2f3366; border: 3px solid #fff; }
-.cover img { object-fit: cover; object-position: 50% 28%; }
+.cover img { object-fit: cover; object-position: 50% 58%; }
 .cover-top { height: 128px; }
 .cover-side { display: none; aspect-ratio: 16 / 9; }
 .welcome { padding: 18px; display: grid; gap: 10px; }

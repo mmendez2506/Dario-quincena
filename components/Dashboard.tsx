@@ -52,7 +52,7 @@ export default function Dashboard({ settings, period, categories, movements, per
   return (
     <div className="dashboard">
       <figure className="cover cover-top">
-        <Image src="/portada.jpg" alt="" fill priority sizes="100vw" />
+        <Image src="/portada-perrito.jpg" alt="" fill priority sizes="100vw" />
       </figure>
 
       {!setupDone && (
@@ -99,7 +99,7 @@ export default function Dashboard({ settings, period, categories, movements, per
 
         <div className="dash-side">
           <figure className="cover cover-side">
-            <Image src="/portada.jpg" alt="" fill sizes="440px" />
+            <Image src="/portada-perrito.jpg" alt="" fill sizes="440px" />
           </figure>
           <SavingsCard settings={settings} categories={categories} onSetSavings={onSetSavings} notify={notify} />
           <DailyCard period={period} movements={movements} categoryById={categoryById} onOpenMovement={onOpenMovement} />

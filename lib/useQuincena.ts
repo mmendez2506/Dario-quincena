@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { supabase, supabaseConfigured } from "./supabase";
+import { friendlyError, supabase, supabaseConfigured } from "./supabase";
 import { getPayPeriod, containsDate, parseIso } from "./period";
 import { localDateOf, occurredAtFor } from "./format";
 import { DEFAULT_SETTINGS, type Category, type Movement, type MovementInput, type NewCategoryInput, type Period, type Settings } from "./types";
@@ -63,7 +63,7 @@ export function useQuincena() {
     return rawCategories.map((c) => ({ ...c, spent: totals[c.id] || 0 }));
   }, [rawCategories, movements]);
 
-  const fail = (message: string) => { throw new Error(message); };
+  const fail = (message: string) => { throw new Error(friendlyError(message)); };
 
   const loadCategories = useCallback(async () => {
     const { data, error } = await supabase.from("categories").select("id,name,icon,color,budget,kind,sort_order,subcategories(id,name,planned_amount)").order("sort_order");
@@ -120,7 +120,7 @@ export function useQuincena() {
       await Promise.all([loadCategories(), loadMovements(current!)]);
       setStatus("ready");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
+      setErrorMessage(friendlyError(error instanceof Error ? error.message : String(error)));
       setStatus("error");
     }
   }, [loadCategories, loadMovements, loadPeriods]);
@@ -134,8 +134,21 @@ export function useQuincena() {
   const refreshAfterMovement = useCallback(async () => {
     if (!periodId) return;
     const current = periods.find((p) => p.id === periodId);
-    if (current) await loadMovements(current);
+    // Si recargar la lista falla, el guardado igual ya se hizo: no lo convertimos en error.
+    try { if (current) await loadMovements(current); } catch { /* se actualiza al volver a abrir la app */ }
   }, [periodId, periods, loadMovements]);
+
+  // Al volver a abrir la app o recuperar internet: si había error, reintenta; si no, actualiza la lista.
+  useEffect(() => {
+    const onWake = () => {
+      if (document.visibilityState !== "visible") return;
+      if (status === "error") void init();
+      else if (status === "ready") void refreshAfterMovement();
+    };
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("online", onWake);
+    return () => { document.removeEventListener("visibilitychange", onWake); window.removeEventListener("online", onWake); };
+  }, [status, init, refreshAfterMovement]);
 
   /** Devuelve null si salió bien, o el mensaje de error. */
   type Result = Promise<string | null>;
@@ -154,11 +167,13 @@ export function useQuincena() {
   }, [periods, periodId]);
 
   const addMovement = useCallback(async (input: MovementInput): Result => {
+    // id generado aquí: si la conexión se corta y se reintenta, no se duplica el gasto.
     const { error } = await supabase.from("movements").insert({
+      id: crypto.randomUUID(),
       period_id: periodForDate(input.date), category_id: input.categoryId, subcategory_id: input.subcategoryId,
       amount: input.amount, description: input.description, occurred_at: occurredAtFor(input.date),
     });
-    if (error) return `No se pudo guardar: ${error.message}`;
+    if (error && error.code !== "23505") return `No se pudo guardar: ${friendlyError(error.message)}`;
     await refreshAfterMovement();
     return null;
   }, [periodForDate, refreshAfterMovement]);
@@ -169,14 +184,14 @@ export function useQuincena() {
       period_id: sameDay ? original.periodId : periodForDate(input.date), category_id: input.categoryId, subcategory_id: input.subcategoryId,
       amount: input.amount, description: input.description, occurred_at: sameDay ? original.occurredAt : occurredAtFor(input.date),
     }).eq("id", original.id);
-    if (error) return `No se pudo actualizar: ${error.message}`;
+    if (error) return `No se pudo actualizar: ${friendlyError(error.message)}`;
     await refreshAfterMovement();
     return null;
   }, [periodForDate, refreshAfterMovement]);
 
   const deleteMovement = useCallback(async (id: string): Result => {
     const { error } = await supabase.from("movements").delete().eq("id", id);
-    if (error) return `No se pudo borrar: ${error.message}`;
+    if (error) return `No se pudo borrar: ${friendlyError(error.message)}`;
     await refreshAfterMovement();
     return null;
   }, [refreshAfterMovement]);

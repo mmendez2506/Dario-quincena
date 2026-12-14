@@ -62,7 +62,9 @@ function MovementForm({ open, movement, categories, defaultCategoryId, onClose, 
       amount: Number(amount), categoryId: category.id, subcategoryId: subcategoryId || null,
       description: description.trim() || sub?.name || category.name, date,
     };
-    const result = editing ? await onUpdate(movement!, input) : await onCreate(input);
+    let result: string | null;
+    try { result = editing ? await onUpdate(movement!, input) : await onCreate(input); }
+    catch { result = "Se perdió la conexión. Revisa tu internet y vuelve a intentar."; }
     setBusy(false);
     if (result) setError(result); else onClose();
   }
@@ -70,7 +72,9 @@ function MovementForm({ open, movement, categories, defaultCategoryId, onClose, 
   async function remove() {
     if (!movement) return;
     setBusy(true);
-    const result = await onDelete(movement);
+    let result: string | null;
+    try { result = await onDelete(movement); }
+    catch { result = "Se perdió la conexión. Revisa tu internet y vuelve a intentar."; }
     setBusy(false);
     if (result) setError(result); else onClose();
   }
